@@ -1,0 +1,96 @@
+# ============================================================================
+# SMFA 跨域两阶段（VLM 入环，target 零训练）
+#   Stage1: 端到端 LoRA(VLM)+解码器, 在 source 域 GT 上做稠密监督融合
+#   Stage2: GRPO, 解码器冻结, LoRA(VLM)+调制头 用不可微指标奖励更新
+#   评测: 在完全未参与训练的 target 域上零样本评测
+#   vlm.mode: inloop(主方法) | cached(冻结特征消融) | identity(纯M1消融)
+# ============================================================================
+
+paths:
+  dumps_dir: "D:/triad/_work/dumps/expert_maps"     # <cat>/index.json + <expert>.npz
+  work_dir: "D:/triad/_work/smfa"
+  mod_cache_dir: "D:/triad/_work/dumps/modulation"  # 仅 cached 消融用
+
+dataset:
+  experts: ["musc", "anomalyclip"]
+  # source = 训练域（必须有 RGB + 像素GT + 专家 dumps）
+  source_categories: ["banana_juice", "cherry_juice", "orange_juice", "chip"]
+  # target = 评测域（零训练；给显式列表或 "all"=dumps里的其余类别）
+  target_categories: "all"
+  size: 256
+  use_rgb: true
+  seed: 0
+
+vlm:
+  mode: "inloop"            # inloop | cached | identity
+  model_path: "llava-hf/llava-onevision-qwen2-7b-ov-hf"   # LLaVA-1.6 OneVision (or local dir)
+  dtype: "bfloat16"
+  device: "cuda:0"
+  load_in_4bit: false       # 训练显存紧张可开 QLoRA
+  attn_implementation: "sdpa"
+  n_region_queries: 64
+  proj_dim: 0
+  process_hint: ""
+  freeze_vision_tower: true
+  debug_stub: false         # true=用极小随机"VLM"占位，便于 CPU dry-run
+  stub_dim: 256
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+  grad_checkpointing: true
+  # 可选：CoT-M 文本 SFT 先 warm-start（非本方法主链，可跳过）
+  cotm_json: "D:/triad/Triad-main/movable/CoT/CoT_v6.json"
+  image_dir: "D:/triad/Triad-main/movable/CoT/images"
+  lr: 1.0e-4
+  epochs: 2
+  batch_size: 1
+  grad_accum: 8
+  max_len: 2048
+  save_dir: "D:/triad/_work/smfa/lora_cotm"
+  merge_and_save_dir: ""
+
+stage1:
+  epochs: 30
+  lr_decoder: 1.0e-3
+  lr_lora: 1.0e-4
+  batch_size: 4
+  grad_accum: 4
+  base_channels: 32
+  tau_start: 1.0
+  tau_end: 0.3
+  infer_tau: 0.4
+  rho: 0.2
+  lambda_distill: 0.5
+  lambda_peak: 0.5
+  lambda_action: 1.0
+  lambda_regime: 0.5
+  lambda_anchor: 1.0
+  latent_dim: 32
+  anchor_strength: 0.5
+  tau_peak: 0.3
+  tau_soft: 0.8
+  lr_head: 1.0e-4
+  out: "D:/triad/_work/smfa/stage1.pt"
+
+stage2:
+  epochs: 10
+  lr_lora: 5.0e-5
+  lr_head: 1.0e-4
+  group_size: 4
+  latent_dim: 32
+  clip_eps: 0.2
+  kl_beta: 0.01
+  temperature: 1.0
+  batch_size: 4
+  reward_weights: {pixel_ap: 1.0, best_iou: 1.0, best_f1: 0.5}
+  in_ckpt: "D:/triad/_work/smfa/stage1.pt"
+  out: "D:/triad/_work/smfa/stage2.pt"
+
+eval:
+  grid: 8
+  out: "D:/triad/_work/smfa/eval_results.json"
+  ckpt: "D:/triad/_work/smfa/stage1.pt"   # 用哪个解码器评测(stage1/stage2.weight)
+  stage2_weights: ""                        # 若评 Stage2 LoRA+头，填 stage2.pt

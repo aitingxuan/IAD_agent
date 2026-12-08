@@ -1,0 +1,87 @@
+# Dry-run 配置：debug_stub 用极小随机"VLM"占位，不加载 7B；用于在目标机上快速校验形状/流程。
+# 注意：仍需 paths.dumps_dir 下存在 <cat>/index.json + <expert>.npz（真实或小批 dump）。
+paths:
+  dumps_dir: "D:/triad/_work/dumps/expert_maps"
+  work_dir: "D:/triad/_work/smfa_dry"
+  mod_cache_dir: "D:/triad/_work/dumps/modulation"
+
+dataset:
+  experts: ["musc", "anomalyclip"]
+  source_categories: ["banana_juice", "cherry_juice", "orange_juice", "chip"]
+  target_categories: "all"
+  size: 64
+  use_rgb: true
+  seed: 0
+
+vlm:
+  mode: "inloop"
+  model_path: "unused-in-stub"
+  dtype: "float32"
+  device: "cpu"
+  load_in_4bit: false
+  attn_implementation: "eager"
+  n_region_queries: 16
+  proj_dim: 0
+  process_hint: ""
+  freeze_vision_tower: true
+  debug_stub: true
+  stub_dim: 32
+
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.05
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+  grad_checkpointing: false
+  cotm_json: ""
+  image_dir: ""
+  lr: 1.0e-4
+  epochs: 1
+  batch_size: 1
+  grad_accum: 1
+  max_len: 256
+  save_dir: "D:/triad/_work/smfa_dry/lora"
+  merge_and_save_dir: ""
+
+stage1:
+  epochs: 2
+  lr_decoder: 1.0e-3
+  lr_lora: 1.0e-4
+  batch_size: 2
+  grad_accum: 1
+  base_channels: 16
+  tau_start: 1.0
+  tau_end: 0.3
+  infer_tau: 0.4
+  rho: 0.2
+  lambda_distill: 0.5
+  lambda_peak: 0.5
+  lambda_action: 1.0
+  lambda_regime: 0.5
+  lambda_anchor: 1.0
+  latent_dim: 16
+  anchor_strength: 0.5
+  tau_peak: 0.3
+  tau_soft: 0.8
+  lr_head: 1.0e-4
+  out: "D:/triad/_work/smfa_dry/stage1.pt"
+
+stage2:
+  epochs: 2
+  lr_lora: 5.0e-5
+  lr_head: 1.0e-4
+  group_size: 2
+  latent_dim: 16
+  clip_eps: 0.2
+  kl_beta: 0.01
+  temperature: 1.0
+  batch_size: 2
+  reward_weights: {pixel_ap: 1.0, best_iou: 1.0, best_f1: 0.5}
+  in_ckpt: "D:/triad/_work/smfa_dry/stage1.pt"
+  out: "D:/triad/_work/smfa_dry/stage2.pt"
+
+eval:
+  grid: 4
+  out: "D:/triad/_work/smfa_dry/eval_results.json"
+  ckpt: "D:/triad/_work/smfa_dry/stage1.pt"
+  stage2_weights: ""

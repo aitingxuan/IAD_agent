@@ -1,0 +1,23 @@
+# ---- 基础数据处理（目标机一般已有）----
+numpy>=1.24
+opencv-python>=4.8
+Pillow>=10.0
+PyYAML>=6.0
+tqdm>=4.66
+scikit-learn>=1.3
+scipy>=1.10
+
+# ---- 深度学习 ----
+# torch 请按目标机 CUDA 版本自行安装（不在此处锁版本，避免和 Triad 环境冲突）：
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+# 这里只列上层的 LLM/训练依赖：
+transformers>=4.45.0
+accelerate>=0.34.0
+peft>=0.12.0
+safetensors>=0.4.3
+
+# 4-bit QLoRA 需要（可选）：
+bitsandbytes>=0.43.0
+
+# 进度/可视化（可选）
+matplotlib>=3.8
