@@ -54,7 +54,12 @@ python -m src.cli eval   --config config_dryrun.yaml
 
 ## 完整流程（A100 级）
 
-先改 `config.yaml` 的 `paths.*` / `dataset.*` / `vlm.model_path`（默认 `llava-hf/llava-onevision-qwen2-7b-ov-hf`，或改成本地目录）。
+先改 `config.yaml` 的 `paths.*` / `dataset.*` 与 VLM 段：
+
+- `vlm.model_path` 指向你**跑 Triad-main 时用的 LLaVA-NeXT 原生权重目录**（如 `llava-v1.6-ov-7b`）；
+- `vlm.loader: "llava_next"`（默认）：用 LLaVA-NeXT 仓库自带的 `load_pretrained_model` 加载 `LlavaQwenForCausalLM`，这是**唯一能正确读入该 checkpoint** 的方式；
+- `vlm.llava_repo` 指向 `LLaVA-NeXT` 目录（加入 `sys.path`），也可用环境变量 `LLAVA_NEXT_ROOT`；
+- 仅当你有 `llava-hf/*-hf` 格式权重时才设 `vlm.loader: "hf"`（走 HF `AutoModelForVision2Seq`）。
 
 ```bash
 # 0) 可选：CoT-M 文本 SFT warm-start（不改方法本质，仅初始化更好）
@@ -91,3 +96,4 @@ python -m src.cli eval     --config config.yaml
 - **Stage2 调参**：`stage2.temperature` 控制探索、`kl_beta` 控制到 SFT 参考策略的漂移、`group_size` 控制方差。扰动过大会让冻结渲染器看到 OOD 调制，可减小 `stage2.latent_dim` 或调小 `kl_beta`/温度。
 - 若 CoT-M 含 target 同类图，**文本 SFT 可能泄漏**：warm-start SFT 必须只用 source 域文本。
 - `render_with_code` 的 `stage1.tau_peak/tau_soft/anchor_strength` 在 SFT 评测与 Stage2 渲染中一致使用。
+- **权重加载**：必须用 `vlm.loader: llava_next` + 仓库 `LLaVA-NeXT`（`vlm.llava_repo`/`LLAVA_NEXT_ROOT`）加载原生 checkpoint（`LlavaQwenForCausalLM`）。`transformers`/`peft` 版本要与该权重及 LLaVA-NeXT 匹配（即 Triad-main 能跑通的那套环境），否则会出现 key 不匹配或注意力后端报错。原生路径下 `attn_implementation` 仅用于是否启用 flash-attn（置 `flash_attention_2` 才开）。

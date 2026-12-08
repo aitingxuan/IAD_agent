@@ -23,11 +23,15 @@ dataset:
 
 vlm:
   mode: "inloop"            # inloop | cached | identity
-  model_path: "llava-hf/llava-onevision-qwen2-7b-ov-hf"   # LLaVA-1.6 OneVision (or local dir)
+  model_path: "D:/models/llava-v1.6-ov-7b"   # 你跑 Triad-main 时用的 LLaVA-NeXT 原生权重目录
+  loader: "llava_next"      # llava_next=原生权重(推荐) | hf=HF 版
+  llava_repo: "D:/triad/Triad-main/LLaVA-NeXT"   # 加入 sys.path 以 import llava（也可用环境变量 LLAVA_NEXT_ROOT）
+  image_aspect_ratio: ""    # 留空=用 checkpoint 自带（anyres/pad）
+  conv_template: ""         # 留空=自动（qwen->qwen_1_5）
   dtype: "bfloat16"
   device: "cuda:0"
   load_in_4bit: false       # 训练显存紧张可开 QLoRA
-  attn_implementation: "sdpa"
+  attn_implementation: "eager"   # 原生加载走 builder 默认；置 flash_attention_2 可启用 flash-attn
   n_region_queries: 64
   proj_dim: 0
   process_hint: ""
